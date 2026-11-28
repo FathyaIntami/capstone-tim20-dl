@@ -8,3 +8,4 @@ melainkan "mengerti atau tidak" — isi kolom terakhir dengan apa yang Anda ubah
 |---|---|---|---|---|
 | 2026-11-03 | 12345678 | Copilot | kerangka DataLoader | ganti normalisasi, tambah seed worker |
 | 2026-11-29 | 123450023 | ChatGPT | Implementasi DataLoader dan pengujian Transformer seed 1 menggunakan data ESP32 sementara | Memeriksa kriteria kualitas data, memahami deduplikasi timestamp, resampling 100 Hz, pembagian data per partisipan, dan normalisasi train-only. Hasil validasi diperiksa secara mandiri. Data ESP32 bukan IMU ponsel sehingga hasil hanya untuk pengujian pipeline. |
+| 2026-11-29 | 123450095 | Gemini | Debugging penyesuaian kontrak input manifest dan evaluasi model Transfer Learning (MobileNetV2 STFT) seed 1 pada data sesi sementara | Menyesuaikan penamaan file manifest lokal (`sesi-manifest.json`), memverifikasi kesesuaian `data_hash` dengan MANIFEST tim, serta merangkum analisis keterbatasan sensor ESP32 stasioner pada `catatan.md`. |
