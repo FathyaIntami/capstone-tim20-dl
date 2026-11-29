@@ -169,26 +169,7 @@ def main():
         "--perangkat", args.perangkat
     ]
 
-    manifest_path = AKAR / "data" / "MANIFEST.json"
-    manifest_asli = manifest_path.read_bytes()
-
-    try:
-        manifest_simulasi = {
-            "sumber": "data simulasi untuk pengujian Task 19",
-            "berkas": ["results/123450057/pred_val.npy"],
-            "catatan": "Sementara untuk pengujian pipeline Sprint 1"
-        }
-
-        manifest_path.write_text(
-            json.dumps(manifest_simulasi, indent=2),
-            encoding="utf-8"
-        )
-
-        subprocess.run(perintah, check=True, cwd=AKAR)
-
-    finally:
-        manifest_path.write_bytes(manifest_asli)
-
+    subprocess.run(perintah, check=True, cwd=AKAR)
 
 if __name__ == "__main__":
     main()
