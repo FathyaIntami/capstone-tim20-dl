@@ -1,0 +1,18 @@
+{
+  "model": "baseline_rf_experiment_2",
+  "seed": 2026,
+  "n_train": 118,
+  "n_val": 23,
+  "accuracy": 0.043478260869565216,
+  "macro_f1": 0.03571428571428571,
+  "jumlah_fitur": 42,
+  "durasi_detik": 8.16,
+  "konfigurasi": {
+    "n_estimators": 500,
+    "max_depth": 8,
+    "min_samples_split": 4,
+    "min_samples_leaf": 2,
+    "max_features": "sqrt",
+    "class_weight": "balanced_subsample"
+  }
+}

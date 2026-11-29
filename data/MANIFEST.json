@@ -1,5 +1,9 @@
 {
-  "sumber": "https://… (tautan dataset dari kartu Kasus tim di Workbench)",
-  "berkas": ["data/latih.csv"],
-  "catatan": "Isi pada Sprint 0: versi/tanggal unduh, jumlah baris, dan perubahan (bila ada). Berkas data sendiri tidak di-commit."
+  "sumber": "https://github.com/sains-data/capstone-dl-2026-starter",
+  "berkas": [
+    "data/imu.csv",
+    "data/label.csv",
+    "data/sesi-manifest.json"
+  ],
+  "catatan": "Sesi Tim 20 tanggal 24 November 2026. Data terdiri dari 426280 baris IMU dan 240 kondisi pada 6 partisipan. Sensor yang digunakan adalah ESP32 stasioner, bukan IMU ponsel peserta. Frekuensi sampling nominal sekitar 500 Hz berdasarkan timestamp. Data digunakan untuk pemeriksaan mutu dan verifikasi pipeline, bukan evaluasi akhir klasifikasi gestur berbasis IMU ponsel."
 }
