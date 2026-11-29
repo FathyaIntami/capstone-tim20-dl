@@ -1,64 +1,42 @@
-﻿# Eksperimen Baseline Random Forest
+﻿# Baseline Random Forest
 
-**Pemilik:** 123450057  
-**Model:** Random Forest  
-**Seed:** 2026  
-**Status:** Uji pipeline sementara
+## Tujuan
+Membangun model pembanding non-Deep Learning menggunakan fitur statistik dan FFT serta algoritma Random Forest untuk klasifikasi 8 gestur dinamis.
 
-## 1. Tujuan
-
-Membangun model pembanding non-deep learning untuk klasifikasi delapan jenis gestur dinamis menggunakan fitur statistik dan Fast Fourier Transform (FFT).
-
-## 2. Ekstraksi Fitur
-
-Data masukan terdiri dari enam kanal IMU: ax, ay, az, gx, gy, dan gz.
-
-Setiap kanal menghasilkan tujuh fitur:
+## Ekstraksi Fitur
+Setiap jendela data memiliki 200 sampel dan 6 kanal IMU. Fitur yang digunakan:
 - RMS
 - Nilai puncak absolut
 - Kurtosis
-- Energi FFT pada pita 00-5 Hz
-- Energi FFT pada pita 50-5 Hz
-- Energi FFT pada pita 150-5 Hz
-- Energi FFT pada pita 25-50 Hz
+- Energi FFT pada pita 0–5 Hz
+- Energi FFT pada pita 5–15 Hz
+- Energi FFT pada pita 15–25 Hz
+- Energi FFT pada pita 25–50 Hz
 
-Total fitur: 6 kanal x 7 fitur = 42 fitur per jendela.
+Total fitur: 42 fitur per jendela.
 
-## 3. Konfigurasi Model
+## Hasil Eksperimen
 
-- Algoritma: Random Forest Classifier
-- Jumlah pohon: 300
+| Metrik | Baseline awal | Eksperimen 2 |
+|---|---:|---:|
+| Accuracy | 0,0435 | 0,0435 |
+| Macro-F1 | 0,0208 | 0,0357 |
+| Durasi | 5,54 detik | 8,16 detik |
+
+## Konfigurasi Eksperimen 2
+- Algoritma: Random Forest
+- Jumlah estimator: 500
+- Max depth: 8
+- Min samples split: 4
+- Min samples leaf: 2
+- Max features: sqrt
+- Class weight: balanced_subsample
 - Random state: 2026
-- Class weight: balanced
-- Jumlah pekerjaan paralel: -1
 
-## 4. Hasil Uji Pipeline
+## Evaluasi
+Eksperimen kedua menghasilkan peningkatan Macro-F1 dari 0,0208 menjadi 0,0357. Namun, accuracy tetap sebesar 0,0435 dan sebagian besar kelas belum berhasil diklasifikasikan dengan benar.
 
-Data yang digunakan masih merupakan data ESP32 stasioner untuk pengujian sementara pipeline.
+## Keterbatasan
+Eksperimen menggunakan data ESP32 sementara yang tersedia pada loader, bukan data final IMU ponsel. Evaluasi dilakukan pada data validasi P05. Data test P06 tidak digunakan untuk tuning maupun evaluasi eksperimen ini.
 
-| Komponen | Hasil |
-|---|---:|
-| Data train | 118 |
-| Data validasi | 23 |
-| Data test tersedia | 30 |
-| Accuracy validasi | 0.043478 |
-| Macro-F1 validasi | 0.020833 |
-| Jumlah fitur | 42 |
-| Durasi eksekusi | 5.54 detik |
-
-Validasi sementara hanya berasal dari partisipan P05.
-
-## 5. Berkas Hasil
-
-- `results/baseline/metrics.json`
-- `results/baseline/per_participant_metrics.json`
-- `results/baseline/pred_val.npy`
-
-## 6. Keterbatasan
-
-Eksperimen ini belum menjadi hasil baseline final karena data yang digunakan berasal dari ESP32 stasioner, bukan IMU ponsel peserta sesuai protokol kasus tim.
-
-Evaluasi F1 per partisipan baru tersedia untuk P05. Evaluasi final perlu dilakukan kembali menggunakan data IMU ponsel yang telah disinkronkan, split resmi protokol, dan evaluasi seluruh partisipan sesuai ketentuan tim.
-
-Data test belum dievaluasi.
-
+Hasil ini merupakan baseline awal dan belum dapat dianggap sebagai hasil final klasifikasi gestur.
