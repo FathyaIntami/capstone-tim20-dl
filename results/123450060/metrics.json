@@ -9,5 +9,5 @@
   "model": "cnn",
   "n_val": 23,
   "n_test": 0,
-  "durasi_detik": 12.7
+  "durasi_detik": 10.2
 }

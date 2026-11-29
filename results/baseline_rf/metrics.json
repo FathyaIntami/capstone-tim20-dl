@@ -9,5 +9,5 @@
   "model": "baseline_rf",
   "n_val": 23,
   "n_test": 0,
-  "durasi_detik": 42.4
+  "durasi_detik": 2.2
 }
