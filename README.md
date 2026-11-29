@@ -101,17 +101,22 @@ Lisensi: MIT. Repo ini masuk Galeri Capstone sebagai portofolio setelah semester
   - `123450023` (Dharu): `trf` — Transformer Encoder
   - `123450057` (Sarah): `ae` — Autoencoder
 
-### Perintah Reproduksi
-```bash
-pip install -r requirements.txt
+### Persiapan Data & Perintah Reproduksi
+1. Tempatkan berkas sesi (`data/imu.csv`, `data/label.csv`, `data/sesi-manifest.json` dari arsip `tim20_sesi-20261124-102721.tar.gz`) di folder `data/` sesuai `data/MANIFEST.json` (`data_hash: b3866322255e51c44021e9ef74d84b2f`).
+2. Jalankan perintah berikut dari akar repositori:
 
-# 1. Jalankan baseline starter
-python -m src.common.baseline --seed 2026
+```bash
+pip install -r requirements.txt scikit-learn
+
+# 1. Jalankan baseline starter dan pembanding non-DL (Random Forest + FFT)
+python -m src.common.baseline --seed 1
+python -m src.common.baseline_rf --seed 1
 
 # 2. Jalankan salah satu jalur anggota (contoh RNN, NIM 123450022)
 python models/123450022/run.py --seed 1
 
-# 3. Jalankan seluruh jalur tim (3 seed) dan rakit tabel reports/hasil_komparasi.md
-python run_all.py --seeds 1 2 3
+# 3. Jalankan seluruh baseline + 5 model tim dan rakit reports/hasil_komparasi.md
+python run_all.py --seeds 1          # verifikasi Sprint 1 (1 seed)
+python run_all.py --seeds 1 2 3      # evaluasi akhir (3 seed)
 ```
 
