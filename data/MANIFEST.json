@@ -1,8 +1,9 @@
 {
-  "sumber": "Rekaman meja Tim 20 — sesi-20261124-102721 (slot operator 24 Nov 2026, 10:27–10:47 WIB). Dataset primer IMU ponsel 6 partisipan × 8 gestur × 5 ulangan = 240 kondisi.",
+  "sumber": "https://github.com/sains-data/capstone-dl-2026-starter",
   "berkas": [
-    "data/sesi-20261124-102721/imu.csv",
-    "data/sesi-20261124-102721/label.csv"
+    "data/imu.csv",
+    "data/label.csv",
+    "data/sesi-manifest.json"
   ],
-  "catatan": "IMU 6-kanal (ax,ay,az,gx,gy,gz) ~100 Hz dari ESP32. 240 kondisi, 3 s/kondisi. Jendela yang dipakai: detik ke-1 s.d. ke-3 (200 sampel @100 Hz). Split: P03–P06 latih, P01 validasi, P02 uji."
+  "catatan": "Sesi Tim 20 tanggal 24 November 2026. Data terdiri dari 426280 baris IMU dan 240 kondisi pada 6 partisipan. Sensor yang digunakan adalah ESP32 stasioner, bukan IMU ponsel peserta. Frekuensi sampling nominal sekitar 500 Hz berdasarkan timestamp. Data digunakan untuk pemeriksaan mutu dan verifikasi pipeline, bukan evaluasi akhir klasifikasi gestur berbasis IMU ponsel."
 }

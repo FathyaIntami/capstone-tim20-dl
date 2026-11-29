@@ -1,129 +1,225 @@
-"""Pemuat data kasus tim — MILIK TIM, dibekukan setelah Sprint 0 dengan persetujuan pembimbing.
 
-Kasus : Gestur dinamis dari IMU ponsel (kamera sebagai acuan)
-Sumber: data/sesi-20261124-102721/ (session meja, rekaman 24 Nov 2026)
-
-Kontrak yang dipakai penilai dan baseline starter:
-
-    TUGAS = "klasifikasi"
-    muat() -> (X_train, y_train, X_val, y_val, X_test, y_test)
-
-- X: ndarray float32  [N, panjang_jendela, 6]  (ax,ay,az,gx,gy,gz dinormalisasi)
-- y: label bulat 0..7 (8 gestur)
-- Split per partisipan (leave-one-participant-out) → val = P01, test = P02, train = sisanya
-  Ini konsisten di semua laptop karena tidak bergantung pada seed acak.
-- Satu detik pertama tiap kondisi dibuang (sesuai instruksi tim pengajar).
-- Normalisasi mean/std dari data latih saja (diterapkan ke val & test).
-"""
 from __future__ import annotations
 
+import csv
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
-
-from src.common import manifest
 
 TUGAS = "klasifikasi"
 
-# ── Konfigurasi jendela ────────────────────────────────────────────────────────
-FS          = 100          # Hz (nominal IMU)
-DETIK_BUANG = 1.0          # satu detik pertama dibuang per kondisi
-DURASI      = 2.0          # detik yang dipakai (dari detik ke-1 s.d. ke-3)
-PANJANG     = int(DURASI * FS)   # 200 sampel
+KANAL = 6
+PANJANG_JENDELA = 200
+JUMLAH_PARTISIPAN = 6
+JUMLAH_GESTUR = 8
+ULANGAN = 5
+SEED = 2026
 
-# ── 8 gestur → label integer ───────────────────────────────────────────────────
-GESTUR = [
-    "lambaian",
-    "putar searah jarum jam",
-    "putar berlawanan arah",
-    "tarik ke bawah",
+AMBANG_DURASI = 1.99
+AMBANG_GAP = 0.030
+FREKUENSI_TARGET = 100
+
+KANAL_IMU = ["ax", "ay", "az", "gx", "gy", "gz"]
+
+DAFTAR_GESTUR = [
     "dorong ke depan",
-    "ketuk udara dua kali",
-    "geser ke kiri",
     "geser ke kanan",
+    "geser ke kiri",
+    "ketuk udara dua kali",
+    "lambaian",
+    "putar berlawanan arah",
+    "putar searah jarum jam",
+    "tarik ke bawah",
 ]
-GESTUR2INT: dict[str, int] = {g: i for i, g in enumerate(GESTUR)}
 
-# ── Split per partisipan ───────────────────────────────────────────────────────
-# P01 → val, P02 → test, P03‥P06 → train
-# Konstan (tidak bergantung seed) agar data_hash konsisten.
-_PARTISIPAN_VAL  = {"P01"}
-_PARTISIPAN_TEST = {"P02"}
+LABEL_GESTUR = {
+    nama: indeks for indeks, nama in enumerate(DAFTAR_GESTUR)
+}
 
 
-def _iris_imu(imu: pd.DataFrame, baris: pd.Series) -> np.ndarray | None:
-    """Potong jendela IMU dari satu kondisi label; buang 1 detik pertama."""
-    t_mulai = float(baris["t_mulai_host"])
-    t_selesai = float(baris["t_selesai_host"])
-    # buang 1 detik pertama
-    t_jendela_mulai = t_mulai + DETIK_BUANG
-    mask = (imu["t_host"] >= t_jendela_mulai) & (imu["t_host"] < t_selesai)
-    potongan = imu.loc[mask, ["ax", "ay", "az", "gx", "gy", "gz"]].values.astype(np.float32)
-    if len(potongan) < PANJANG:
-        return None   # sampel terlalu pendek — lewati
-    # ambil tepat PANJANG sampel dari awal (atau interpolasi sederhana)
-    return potongan[:PANJANG]
+def _baca_data():
+    root = Path(__file__).resolve().parents[2]
+    file_imu = root / "data" / "imu.csv"
+    file_label = root / "data" / "label.csv"
 
+    if not file_imu.exists() or not file_label.exists():
+        raise FileNotFoundError(
+            "data/imu.csv dan data/label.csv harus tersedia."
+        )
 
-def _bangun_dataset(sesi_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Kembalikan (X, y, partisipan) dari satu folder sesi."""
-    _ = manifest.baca()   # pastikan MANIFEST ada (memicu error cepat jika tidak)
+    with open(file_imu, newline="", encoding="utf-8-sig") as f:
+        baris_imu = list(csv.DictReader(f))
 
-    imu = pd.read_csv(sesi_dir / "imu.csv")
-    label = pd.read_csv(sesi_dir / "label.csv")
+    with open(file_label, newline="", encoding="utf-8-sig") as f:
+        baris_label = list(csv.DictReader(f))
 
-    # urutkan berdasarkan t_host agar pencarian cepat
-    imu = imu.sort_values("t_host").reset_index(drop=True)
+    waktu = np.array(
+        [float(r["t_host"]) for r in baris_imu],
+        dtype=np.float64,
+    )
 
-    Xs, ys, parts = [], [], []
-    for _, baris in label.iterrows():
-        gestur = baris["gestur"]
-        if gestur not in GESTUR2INT:
-            continue
-        jendela = _iris_imu(imu, baris)
-        if jendela is None:
-            continue
-        Xs.append(jendela)
-        ys.append(GESTUR2INT[gestur])
-        parts.append(str(baris["partisipan"]))
+    sinyal = np.array(
+        [
+            [float(r[k]) for k in KANAL_IMU]
+            for r in baris_imu
+        ],
+        dtype=np.float64,
+    )
 
-    X = np.stack(Xs, axis=0)          # [N, 200, 6]
-    y = np.array(ys, dtype=np.int64)
-    parts = np.array(parts)
-    return X, y, parts
+    # Urutkan waktu dan gabungkan timestamp duplikat
+    urutan = np.argsort(waktu, kind="stable")
+    waktu = waktu[urutan]
+    sinyal = sinyal[urutan]
 
+    waktu_unik, inverse = np.unique(
+        waktu,
+        return_inverse=True,
+    )
 
-def _normalisasi(Xtr: np.ndarray, Xva: np.ndarray, Xte: np.ndarray | None
-                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Standarisasi per-kanal dari data latih saja."""
-    mu = Xtr.mean(axis=(0, 1), keepdims=True)   # [1, 1, 6]
-    sd = Xtr.std(axis=(0, 1), keepdims=True) + 1e-6
-    Xtr = (Xtr - mu) / sd
-    Xva = (Xva - mu) / sd
-    if Xte is not None:
-        Xte = (Xte - mu) / sd
-    return Xtr, Xva, Xte
+    jumlah = np.bincount(inverse)
+    sinyal_gabung = np.zeros(
+        (len(waktu_unik), KANAL),
+        dtype=np.float64,
+    )
+
+    np.add.at(sinyal_gabung, inverse, sinyal)
+    sinyal_gabung /= jumlah[:, None]
+
+    return waktu_unik, sinyal_gabung, baris_label
 
 
 def muat():
-    """Muat dan potong dataset IMU gestur ponsel.
-
-    Returns
-    -------
-    X_train, y_train, X_val, y_val, X_test, y_test
-        X: float32 [N, 200, 6];  y: int64 [N]  (0..7)
     """
-    sesi_dir = manifest.AKAR / "data" / "sesi-20261124-102721"
-    X, y, parts = _bangun_dataset(sesi_dir)
+    Memuat data ESP32 untuk pengujian sementara pipeline.
 
-    mask_tr = ~np.isin(parts, list(_PARTISIPAN_VAL | _PARTISIPAN_TEST))
-    mask_va = np.isin(parts, list(_PARTISIPAN_VAL))
-    mask_te = np.isin(parts, list(_PARTISIPAN_TEST))
+    Kondisi:
+    - Membuang satu detik pertama.
+    - Durasi minimal 1,99 detik.
+    - Gap maksimum 30 ms.
+    - Resampling menjadi 200 sampel pada 100 Hz.
+    - Normalisasi menggunakan data train saja.
 
-    Xtr, ytr = X[mask_tr], y[mask_tr]
-    Xva, yva = X[mask_va], y[mask_va]
-    Xte, yte = X[mask_te], y[mask_te]
+    Pembagian sementara:
+    - Train: P01-P04
+    - Validasi: P05
+    - Test: P06
 
-    Xtr, Xva, Xte = _normalisasi(Xtr, Xva, Xte)
-    return Xtr, ytr, Xva, yva, Xte, yte
+    CATATAN:
+    Data berasal dari ESP32 stasioner, bukan IMU ponsel peserta.
+    Hasilnya hanya untuk pengujian pipeline, bukan evaluasi final.
+    """
+
+    waktu, sinyal, baris_label = _baca_data()
+
+    X = []
+    y = []
+    partisipan = []
+
+    langkah = 1.0 / FREKUENSI_TARGET
+    offset = np.arange(PANJANG_JENDELA) * langkah
+
+    for r in baris_label:
+        nama_gestur = r["gestur"].strip().lower()
+        nama_partisipan = r["partisipan"].strip().upper()
+
+        if nama_gestur not in LABEL_GESTUR:
+            continue
+
+        mulai = float(r["t_mulai_host"]) + 1.0
+        selesai = float(r["t_selesai_host"])
+
+        kiri = np.searchsorted(waktu, mulai, side="left")
+        kanan = np.searchsorted(waktu, selesai, side="right")
+
+        waktu_kondisi = waktu[kiri:kanan]
+        sinyal_kondisi = sinyal[kiri:kanan]
+
+        if len(waktu_kondisi) < 2:
+            continue
+
+        durasi = waktu_kondisi[-1] - waktu_kondisi[0]
+        gap_maks = np.max(np.diff(waktu_kondisi))
+
+        if durasi < AMBANG_DURASI:
+            continue
+
+        if gap_maks > AMBANG_GAP:
+            continue
+
+        # Grid 200 sampel dengan interval 10 ms
+        waktu_target = waktu_kondisi[0] + offset
+
+        if waktu_target[-1] > waktu_kondisi[-1] + 1e-9:
+            continue
+
+        jendela = np.column_stack([
+            np.interp(
+                waktu_target,
+                waktu_kondisi,
+                sinyal_kondisi[:, kanal],
+            )
+            for kanal in range(KANAL)
+        ])
+
+        X.append(jendela)
+        y.append(LABEL_GESTUR[nama_gestur])
+        partisipan.append(nama_partisipan)
+
+    if not X:
+        raise ValueError(
+            "Tidak ada kondisi yang memenuhi kriteria kualitas data."
+        )
+
+    X = np.asarray(X, dtype=np.float32)
+    y = np.asarray(y, dtype=np.int64)
+    partisipan = np.asarray(partisipan)
+
+    # Split berdasarkan partisipan
+    mask_train = np.isin(
+        partisipan, ["P01", "P02", "P03", "P04"]
+    )
+    mask_val = partisipan == "P05"
+    mask_test = partisipan == "P06"
+
+    X_train, y_train = X[mask_train], y[mask_train]
+    X_val, y_val = X[mask_val], y[mask_val]
+    X_test, y_test = X[mask_test], y[mask_test]
+
+    if len(X_train) == 0 or len(X_val) == 0 or len(X_test) == 0:
+        raise ValueError(
+            "Train, validasi, atau test kosong. Periksa data partisipan."
+        )
+
+    if not set(np.unique(y_val)).issubset(set(np.unique(y_train))):
+        raise ValueError(
+            "Ada kelas validasi yang tidak ditemukan pada data train."
+        )
+
+    if not set(np.unique(y_test)).issubset(set(np.unique(y_train))):
+        raise ValueError(
+            "Ada kelas test yang tidak ditemukan pada data train."
+        )
+
+    # Normalisasi hanya berdasarkan data train
+    mean = X_train.mean(axis=(0, 1), keepdims=True)
+    std = X_train.std(axis=(0, 1), keepdims=True)
+    std[std == 0] = 1.0
+
+    X_train = (X_train - mean) / std
+    X_val = (X_val - mean) / std
+    X_test = (X_test - mean) / std
+
+    print("DATA ESP32 - EKSPERIMEN SEMENTARA")
+    print(f"Total kondisi lolos: {len(X)}")
+    print(f"Train: {len(X_train)}")
+    print(f"Validasi: {len(X_val)}")
+    print(f"Test: {len(X_test)}")
+
+    return (
+        X_train.astype(np.float32),
+        y_train.astype(np.int64),
+        X_val.astype(np.float32),
+        y_val.astype(np.int64),
+        X_test.astype(np.float32),
+        y_test.astype(np.int64),
+    )
