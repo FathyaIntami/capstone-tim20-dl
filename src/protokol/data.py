@@ -1,7 +1,6 @@
 
 from __future__ import annotations
 
-import csv
 from pathlib import Path
 
 import numpy as np
@@ -15,10 +14,7 @@ JUMLAH_GESTUR = 8
 ULANGAN = 5
 SEED = 2026
 
-AMBANG_DURASI = 1.99
-AMBANG_GAP = 0.030
 FREKUENSI_TARGET = 100
-
 KANAL_IMU = ["ax", "ay", "az", "gx", "gy", "gz"]
 
 DAFTAR_GESTUR = [
@@ -37,8 +33,107 @@ LABEL_GESTUR = {
 }
 
 
-def _baca_data():
-    root = Path(__file__).resolve().parents[2]
+def _root():
+    return Path(__file__).resolve().parents[2]
+
+
+def _bagi_dan_normalisasi(X, y, partisipan):
+    X = np.asarray(X, dtype=np.float32)
+    y = np.asarray(y, dtype=np.int64)
+    partisipan = np.asarray(partisipan)
+
+    if X.ndim != 3 or X.shape[1:] != (PANJANG_JENDELA, KANAL):
+        raise ValueError(f"Shape data tidak sesuai: {X.shape}")
+
+    if len(y) != len(X) or len(partisipan) != len(X):
+        raise ValueError("Jumlah data, label, dan partisipan tidak sama.")
+
+    if not np.isfinite(X).all():
+        raise ValueError("Data mengandung NaN atau Inf.")
+
+    mask_train = np.isin(
+        partisipan, ["P01", "P02", "P03", "P04"]
+    )
+    mask_val = partisipan == "P05"
+    mask_test = partisipan == "P06"
+
+    X_train, y_train = X[mask_train], y[mask_train]
+    X_val, y_val = X[mask_val], y[mask_val]
+    X_test, y_test = X[mask_test], y[mask_test]
+
+    if min(len(X_train), len(X_val), len(X_test)) == 0:
+        raise ValueError("Train, validasi, atau test kosong.")
+
+    if not set(np.unique(y_val)).issubset(set(np.unique(y_train))):
+        raise ValueError("Kelas validasi tidak seluruhnya ada di train.")
+
+    if not set(np.unique(y_test)).issubset(set(np.unique(y_train))):
+        raise ValueError("Kelas test tidak seluruhnya ada di train.")
+
+    # Statistik normalisasi hanya dipelajari dari data train.
+    mean = X_train.mean(axis=(0, 1), keepdims=True)
+    std = X_train.std(axis=(0, 1), keepdims=True)
+    std[std == 0] = 1.0
+
+    X_train = (X_train - mean) / std
+    X_val = (X_val - mean) / std
+    X_test = (X_test - mean) / std
+
+    print("DATA IMU PONSEL")
+    print(f"Total kondisi: {len(X)}")
+    print(f"Train: {len(X_train)}")
+    print(f"Validasi: {len(X_val)}")
+    print(f"Test: {len(X_test)}")
+    print("Split partisipan: P01-P04 / P05 / P06")
+    print("Normalisasi: train-only")
+
+    return (
+        X_train.astype(np.float32),
+        y_train.astype(np.int64),
+        X_val.astype(np.float32),
+        y_val.astype(np.int64),
+        X_test.astype(np.float32),
+        y_test.astype(np.int64),
+    )
+
+
+def muat():
+    """Memuat window IMU ponsel yang sudah disiapkan."""
+
+    file_data = _root() / "data" / "imu_ponsel_windows.npz"
+
+    if not file_data.exists():
+        raise FileNotFoundError(
+            f"File tidak ditemukan: {file_data}"
+        )
+
+    with np.load(file_data, allow_pickle=False) as data:
+        X = data["X"]
+        label_teks = data["y"].astype(str)
+        partisipan = data["partisipan"].astype(str)
+
+    label_teks = np.char.lower(np.char.strip(label_teks))
+    y = []
+
+    for nama in label_teks:
+        if nama not in LABEL_GESTUR:
+            raise ValueError(f"Label gestur tidak dikenal: {nama}")
+        y.append(LABEL_GESTUR[nama])
+
+    y = np.asarray(y, dtype=np.int64)
+
+    print(f"Sumber data: {file_data.name}")
+    print(f"Rentang kanal: {KANAL_IMU}")
+
+    return _bagi_dan_normalisasi(X, y, partisipan)
+
+
+def muat_esp32():
+    """Loader ESP32 lama untuk pemeriksaan pipeline, bukan evaluasi utama."""
+
+    import csv
+
+    root = _root()
     file_imu = root / "data" / "imu.csv"
     file_label = root / "data" / "label.csv"
 
@@ -57,169 +152,65 @@ def _baca_data():
         [float(r["t_host"]) for r in baris_imu],
         dtype=np.float64,
     )
-
     sinyal = np.array(
-        [
-            [float(r[k]) for k in KANAL_IMU]
-            for r in baris_imu
-        ],
+        [[float(r[k]) for k in KANAL_IMU] for r in baris_imu],
         dtype=np.float64,
     )
 
-    # Urutkan waktu dan gabungkan timestamp duplikat
     urutan = np.argsort(waktu, kind="stable")
-    waktu = waktu[urutan]
-    sinyal = sinyal[urutan]
+    waktu, sinyal = waktu[urutan], sinyal[urutan]
 
-    waktu_unik, inverse = np.unique(
-        waktu,
-        return_inverse=True,
-    )
-
+    waktu_unik, inverse = np.unique(waktu, return_inverse=True)
     jumlah = np.bincount(inverse)
-    sinyal_gabung = np.zeros(
-        (len(waktu_unik), KANAL),
-        dtype=np.float64,
-    )
-
+    sinyal_gabung = np.zeros((len(waktu_unik), KANAL))
     np.add.at(sinyal_gabung, inverse, sinyal)
     sinyal_gabung /= jumlah[:, None]
 
-    return waktu_unik, sinyal_gabung, baris_label
-
-
-def muat():
-    """
-    Memuat data ESP32 untuk pengujian sementara pipeline.
-
-    Kondisi:
-    - Membuang satu detik pertama.
-    - Durasi minimal 1,99 detik.
-    - Gap maksimum 30 ms.
-    - Resampling menjadi 200 sampel pada 100 Hz.
-    - Normalisasi menggunakan data train saja.
-
-    Pembagian sementara:
-    - Train: P01-P04
-    - Validasi: P05
-    - Test: P06
-
-    CATATAN:
-    Data berasal dari ESP32 stasioner, bukan IMU ponsel peserta.
-    Hasilnya hanya untuk pengujian pipeline, bukan evaluasi final.
-    """
-
-    waktu, sinyal, baris_label = _baca_data()
-
-    X = []
-    y = []
-    partisipan = []
-
-    langkah = 1.0 / FREKUENSI_TARGET
-    offset = np.arange(PANJANG_JENDELA) * langkah
+    X, y, partisipan = [], [], []
+    offset = np.arange(PANJANG_JENDELA) / FREKUENSI_TARGET
 
     for r in baris_label:
-        nama_gestur = r["gestur"].strip().lower()
-        nama_partisipan = r["partisipan"].strip().upper()
+        nama = r["gestur"].strip().lower()
+        peserta = r["partisipan"].strip().upper()
 
-        if nama_gestur not in LABEL_GESTUR:
+        if nama not in LABEL_GESTUR:
             continue
 
         mulai = float(r["t_mulai_host"]) + 1.0
         selesai = float(r["t_selesai_host"])
 
-        kiri = np.searchsorted(waktu, mulai, side="left")
-        kanan = np.searchsorted(waktu, selesai, side="right")
+        kiri = np.searchsorted(waktu_unik, mulai, side="left")
+        kanan = np.searchsorted(waktu_unik, selesai, side="right")
 
-        waktu_kondisi = waktu[kiri:kanan]
-        sinyal_kondisi = sinyal[kiri:kanan]
+        tw = waktu_unik[kiri:kanan]
+        sw = sinyal_gabung[kiri:kanan]
 
-        if len(waktu_kondisi) < 2:
+        if len(tw) < 2:
+            continue
+        if tw[-1] - tw[0] < 1.99:
+            continue
+        if np.max(np.diff(tw)) > 0.030:
             continue
 
-        durasi = waktu_kondisi[-1] - waktu_kondisi[0]
-        gap_maks = np.max(np.diff(waktu_kondisi))
-
-        if durasi < AMBANG_DURASI:
+        target = tw[0] + offset
+        if target[-1] > tw[-1] + 1e-9:
             continue
 
-        if gap_maks > AMBANG_GAP:
-            continue
-
-        # Grid 200 sampel dengan interval 10 ms
-        waktu_target = waktu_kondisi[0] + offset
-
-        if waktu_target[-1] > waktu_kondisi[-1] + 1e-9:
-            continue
-
-        jendela = np.column_stack([
-            np.interp(
-                waktu_target,
-                waktu_kondisi,
-                sinyal_kondisi[:, kanal],
-            )
-            for kanal in range(KANAL)
+        window = np.column_stack([
+            np.interp(target, tw, sw[:, k])
+            for k in range(KANAL)
         ])
 
-        X.append(jendela)
-        y.append(LABEL_GESTUR[nama_gestur])
-        partisipan.append(nama_partisipan)
+        X.append(window)
+        y.append(LABEL_GESTUR[nama])
+        partisipan.append(peserta)
 
     if not X:
-        raise ValueError(
-            "Tidak ada kondisi yang memenuhi kriteria kualitas data."
-        )
+        raise ValueError("Tidak ada kondisi ESP32 yang lolos.")
 
-    X = np.asarray(X, dtype=np.float32)
-    y = np.asarray(y, dtype=np.int64)
-    partisipan = np.asarray(partisipan)
-
-    # Split berdasarkan partisipan
-    mask_train = np.isin(
-        partisipan, ["P01", "P02", "P03", "P04"]
-    )
-    mask_val = partisipan == "P05"
-    mask_test = partisipan == "P06"
-
-    X_train, y_train = X[mask_train], y[mask_train]
-    X_val, y_val = X[mask_val], y[mask_val]
-    X_test, y_test = X[mask_test], y[mask_test]
-
-    if len(X_train) == 0 or len(X_val) == 0 or len(X_test) == 0:
-        raise ValueError(
-            "Train, validasi, atau test kosong. Periksa data partisipan."
-        )
-
-    if not set(np.unique(y_val)).issubset(set(np.unique(y_train))):
-        raise ValueError(
-            "Ada kelas validasi yang tidak ditemukan pada data train."
-        )
-
-    if not set(np.unique(y_test)).issubset(set(np.unique(y_train))):
-        raise ValueError(
-            "Ada kelas test yang tidak ditemukan pada data train."
-        )
-
-    # Normalisasi hanya berdasarkan data train
-    mean = X_train.mean(axis=(0, 1), keepdims=True)
-    std = X_train.std(axis=(0, 1), keepdims=True)
-    std[std == 0] = 1.0
-
-    X_train = (X_train - mean) / std
-    X_val = (X_val - mean) / std
-    X_test = (X_test - mean) / std
-
-    print("DATA ESP32 - EKSPERIMEN SEMENTARA")
-    print(f"Total kondisi lolos: {len(X)}")
-    print(f"Train: {len(X_train)}")
-    print(f"Validasi: {len(X_val)}")
-    print(f"Test: {len(X_test)}")
-
-    return (
-        X_train.astype(np.float32),
-        y_train.astype(np.int64),
-        X_val.astype(np.float32),
-        y_val.astype(np.int64),
-        X_test.astype(np.float32),
-        y_test.astype(np.int64),
+    print("DATA ESP32 - DIAGNOSTIK PIPELINE")
+    return _bagi_dan_normalisasi(
+        np.asarray(X, dtype=np.float32),
+        np.asarray(y, dtype=np.int64),
+        np.asarray(partisipan),
     )
