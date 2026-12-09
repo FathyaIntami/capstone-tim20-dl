@@ -1,4 +1,4 @@
-"""Pemeriksaan mutu data dan integritas protokol Tim 20 (Neuron).
+﻿"""Pemeriksaan mutu data dan integritas protokol Tim 20 (Neuron).
 
 Dijalankan melalui:
     python -m src.protokol.mutu
@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import numpy as np
 
-from src.common.manifest import hash_data
+from src.common.manifest import data_hash
 from src.protokol.data import muat
 
 AKAR = Path(__file__).resolve().parents[2]
@@ -33,7 +33,7 @@ def main() -> None:
     print(f"- Berkas data/imu_ponsel_windows.npz: {'ADA' if npz_path.exists() else 'TIDAK ADA (fallback ke ESP32)'}")
 
     # 2. Verifikasi data_hash
-    dh = hash_data()
+    dh = data_hash()
     print(f"- data_hash (MANIFEST): {dh}")
 
     # 3. Verifikasi pemuatan dan pembagian LOPO partisipan (P01-P04 / P05 / P06)
