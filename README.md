@@ -121,6 +121,9 @@ python run_all.py --seeds 1 2 3      # evaluasi akhir (3 seed)
 
 # 4. Jalankan inferensi & diagnostik Purwarupa B-min (#28)
 python purwarupa/inferensi.py
+
+# 5. (Opsional) Pra-pemrosesan arsip phyphox ponsel ke grid 100 Hz 6-kanal (I1)
+python models/123450022/proses_imu_ponsel.py path_ke_arsip_phyphox.zip
 ```
 
 ---
