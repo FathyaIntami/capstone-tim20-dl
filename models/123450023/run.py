@@ -1,11 +1,17 @@
 
-"""Kerangka run.py anggota untuk jalur Transformer.
+"""Pelatihan dan eksperimen ablation jalur Transformer.
 
-    python models/<nim>/run.py --seed 1 [--final]
+Contoh:
+    python models/<nim>/run.py --seed 1 --varian baseline
+    python models/<nim>/run.py --seed 1 --varian dropout0
+    python models/<nim>/run.py --seed 1 --varian maxpool
+
+Jangan gunakan --final selama Sprint 2.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -15,47 +21,99 @@ import numpy as np
 
 AKAR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AKAR))
+
 from src.protokol import data  # noqa: E402
 
 NIM = Path(__file__).resolve().parent.name
 JALUR = "trf"
 
+KONFIGURASI = {
+    "baseline": {
+        "dropout": 0.1,
+        "pooling": "mean",
+    },
+    "dropout0": {
+        "dropout": 0.0,
+        "pooling": "mean",
+    },
+    "maxpool": {
+        "dropout": 0.1,
+        "pooling": "max",
+    },
+}
+
+
+def hitung_metrik(y_asli, y_pred):
+    """Menghitung accuracy dan macro-F1 tanpa mengakses data test."""
+    y_asli = np.asarray(y_asli)
+    y_pred = np.asarray(y_pred)
+
+    accuracy = float(np.mean(y_asli == y_pred))
+    semua_kelas = np.unique(np.concatenate([y_asli, y_pred]))
+
+    f1_per_kelas = []
+
+    for kelas in semua_kelas:
+        tp = np.sum((y_asli == kelas) & (y_pred == kelas))
+        fp = np.sum((y_asli != kelas) & (y_pred == kelas))
+        fn = np.sum((y_asli == kelas) & (y_pred != kelas))
+
+        penyebut = 2 * tp + fp + fn
+        f1 = 0.0 if penyebut == 0 else (2 * tp) / penyebut
+        f1_per_kelas.append(f1)
+
+    macro_f1 = float(np.mean(f1_per_kelas))
+
+    return {
+        "val_acc": accuracy,
+        "val_macro_f1": macro_f1,
+    }
+
 
 def latih_dan_prediksi(
-    seed: int, final: bool
-) -> tuple[np.ndarray, np.ndarray | None]:
-    """Latih Transformer Encoder dan hasilkan prediksi validasi/test."""
+    seed: int,
+    varian: str,
+    jumlah_epoch: int,
+    final: bool = False,
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
+    """Melatih Transformer dan menghasilkan prediksi validasi."""
     import torch
     from torch import nn
 
     torch.manual_seed(seed)
     np.random.seed(seed)
 
-    Xtr, ytr, Xva, _, Xte, _ = data.muat()
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
-    # Data protokol berbentuk (jumlah_data, 200, 6).
+    Xtr, ytr, Xva, yva, Xte, _ = data.muat()
+
     Xtr = np.asarray(Xtr, dtype=np.float32)
     Xva = np.asarray(Xva, dtype=np.float32)
+    ytr = np.asarray(ytr)
+    yva = np.asarray(yva)
 
     if Xtr.ndim != 3 or Xva.ndim != 3:
-        raise ValueError(
-            "Input harus berbentuk (jumlah_data, panjang_waktu, kanal). "
-            f"Diperoleh Xtr={Xtr.shape}, Xva={Xva.shape}"
-        )
+        raise ValueError("Input harus berbentuk (data, waktu, kanal).")
 
     if Xtr.shape[1:] != Xva.shape[1:]:
         raise ValueError("Bentuk input train dan validasi tidak sama.")
 
-    # Mengubah label asli menjadi indeks kelas.
     kelas = np.unique(ytr)
-    ytr_indeks = np.searchsorted(kelas, np.asarray(ytr))
+
+    if not set(np.unique(yva)).issubset(set(kelas)):
+        raise ValueError("Ada kelas validasi yang tidak ditemukan di train.")
+
+    ytr_indeks = np.searchsorted(kelas, ytr)
 
     X_train = torch.tensor(Xtr, dtype=torch.float32)
     y_train = torch.tensor(ytr_indeks, dtype=torch.long)
-
     X_validasi = torch.tensor(Xva, dtype=torch.float32)
 
-    # ---- MODEL TRANSFORMER ENCODER ----
+    konfigurasi = KONFIGURASI[varian]
+    dropout = konfigurasi["dropout"]
+    pooling = konfigurasi["pooling"]
+
     class TransformerKlasifikasi(nn.Module):
         def __init__(
             self,
@@ -67,21 +125,18 @@ def latih_dan_prediksi(
 
             d_model = 32
 
-            # Proyeksi setiap langkah waktu ke embedding.
             self.proyeksi = nn.Linear(jumlah_kanal, d_model)
 
-            # Positional embedding untuk urutan waktu.
             self.posisi = nn.Parameter(
                 torch.zeros(1, panjang_waktu, d_model)
             )
             nn.init.normal_(self.posisi, mean=0.0, std=0.02)
 
-            # Transformer Encoder.
             encoder_layer = nn.TransformerEncoderLayer(
                 d_model=d_model,
                 nhead=4,
                 dim_feedforward=64,
-                dropout=0.1,
+                dropout=dropout,
                 activation="gelu",
                 batch_first=True,
             )
@@ -99,10 +154,14 @@ def latih_dan_prediksi(
             x = x + self.posisi[:, :x.shape[1], :]
             x = self.encoder(x)
 
-            # Mean pooling seluruh representasi waktu.
-            x = x.mean(dim=1)
-            x = self.normalisasi(x)
+            if pooling == "mean":
+                x = x.mean(dim=1)
+            elif pooling == "max":
+                x = x.max(dim=1).values
+            else:
+                raise ValueError(f"Pooling tidak dikenal: {pooling}")
 
+            x = self.normalisasi(x)
             return self.klasifikasi(x)
 
     model = TransformerKlasifikasi(
@@ -111,7 +170,6 @@ def latih_dan_prediksi(
         jumlah_kelas=len(kelas),
     )
 
-    # Optimizer AdamW untuk pelatihan Transformer.
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=0.001,
@@ -120,19 +178,19 @@ def latih_dan_prediksi(
 
     loss_fn = nn.CrossEntropyLoss()
 
-    # Pelatihan singkat untuk menguji pipeline pada data simulasi.
-    model.train()
-    jumlah_epoch = 2
     ukuran_batch = 32
-
     generator = torch.Generator()
     generator.manual_seed(seed)
 
-    for _ in range(jumlah_epoch):
+    model.train()
+
+    for epoch in range(jumlah_epoch):
         urutan = torch.randperm(
             len(X_train),
             generator=generator,
         )
+
+        total_loss = 0.0
 
         for i in range(0, len(X_train), ukuran_batch):
             indeks = urutan[i:i + ukuran_batch]
@@ -146,7 +204,14 @@ def latih_dan_prediksi(
             loss.backward()
             optimizer.step()
 
-    # Prediksi data validasi.
+            total_loss += loss.item() * len(indeks)
+
+        rata_loss = total_loss / len(X_train)
+        print(
+            f"Epoch {epoch + 1}/{jumlah_epoch} "
+            f"- train_loss: {rata_loss:.4f}"
+        )
+
     model.eval()
 
     with torch.no_grad():
@@ -156,7 +221,6 @@ def latih_dan_prediksi(
 
         pred_test = None
 
-        # Data test hanya diprediksi jika --final digunakan.
         if final and Xte is not None:
             X_test = torch.tensor(
                 np.asarray(Xte, dtype=np.float32),
@@ -166,28 +230,104 @@ def latih_dan_prediksi(
             pred_test_indeks = output_test.argmax(dim=1).numpy()
             pred_test = kelas[pred_test_indeks]
 
-    return pred_val, pred_test
+    return pred_val, pred_test, yva
+
+
+def simpan_catatan_eksperimen(
+    out: Path,
+    seed: int,
+    varian: str,
+    jumlah_epoch: int,
+    durasi: float,
+    metrik: dict,
+):
+    file_json = out / "eksperimen.json"
+
+    if file_json.exists():
+        with open(file_json, encoding="utf-8") as f:
+            riwayat = json.load(f)
+    else:
+        riwayat = []
+
+    riwayat.append({
+        "seed": seed,
+        "varian": varian,
+        "dropout": KONFIGURASI[varian]["dropout"],
+        "pooling": KONFIGURASI[varian]["pooling"],
+        "epoch": jumlah_epoch,
+        "durasi_detik": round(durasi, 2),
+        "metrik": metrik,
+    })
+
+    with open(file_json, "w", encoding="utf-8") as f:
+        json.dump(riwayat, f, indent=2)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+
     ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument(
+        "--varian",
+        choices=list(KONFIGURASI),
+        default="baseline",
+    )
+    ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument(
         "--final",
         action="store_true",
-        help="sprint terakhir: evaluasi data uji sekali",
+        help="Jangan digunakan selama Sprint 2.",
     )
     ap.add_argument("--perangkat", default="cpu laptop")
+
     a = ap.parse_args()
 
+    if a.epochs < 1:
+        ap.error("--epochs harus minimal 1.")
+
+    if a.final:
+        ap.error("Evaluasi test tidak digunakan selama Sprint 2.")
+
+    print(f"Varian: {a.varian}")
+    print(f"Seed: {a.seed}")
+    print(f"Epoch: {a.epochs}")
+    print(f"Konfigurasi: {KONFIGURASI[a.varian]}")
+
     t0 = time.time()
-    pred_val, pred_test = latih_dan_prediksi(a.seed, a.final)
+
+    pred_val, pred_test, y_val = latih_dan_prediksi(
+        seed=a.seed,
+        varian=a.varian,
+        jumlah_epoch=a.epochs,
+        final=False,
+    )
+
     durasi = time.time() - t0
+    metrik = hitung_metrik(y_val, pred_val)
+
+    print("\nHASIL VALIDASI")
+    print(f"Accuracy : {metrik['val_acc']:.6f}")
+    print(f"Macro-F1 : {metrik['val_macro_f1']:.6f}")
+    print(f"Durasi   : {durasi:.2f} detik")
 
     out = AKAR / "results" / NIM
     out.mkdir(parents=True, exist_ok=True)
 
-    np.save(out / "pred_val.npy", np.asarray(pred_val))
+    nama_prediksi = (
+        f"pred_val_{a.varian}_seed_{a.seed}.npy"
+    )
+    file_prediksi = out / nama_prediksi
+
+    np.save(file_prediksi, np.asarray(pred_val))
+
+    simpan_catatan_eksperimen(
+        out=out,
+        seed=a.seed,
+        varian=a.varian,
+        jumlah_epoch=a.epochs,
+        durasi=durasi,
+        metrik=metrik,
+    )
 
     perintah = [
         sys.executable,
@@ -200,16 +340,12 @@ def main() -> None:
         "--seed",
         str(a.seed),
         "--pred-val",
-        str(out / "pred_val.npy"),
+        str(file_prediksi),
         "--durasi",
         f"{durasi:.1f}",
         "--perangkat",
         a.perangkat,
     ]
-
-    if pred_test is not None:
-        np.save(out / "pred_test.npy", np.asarray(pred_test))
-        perintah += ["--pred-test", str(out / "pred_test.npy")]
 
     subprocess.run(perintah, check=True, cwd=AKAR)
 
