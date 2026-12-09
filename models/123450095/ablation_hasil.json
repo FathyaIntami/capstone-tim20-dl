@@ -1,0 +1,111 @@
+{
+  "modalitas": {
+    "I0": {
+      "val_acc": 0.1739,
+      "val_macro_f1": 0.1294,
+      "durasi_s": 26.96,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "I1": {
+      "val_acc": 0.125,
+      "val_macro_f1": 0.0896,
+      "durasi_s": 36.46,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    }
+  },
+  "geser": {
+    "shift_0": {
+      "n_train": 160,
+      "n_val": 40,
+      "val_acc": 0.075,
+      "val_macro_f1": 0.0679
+    },
+    "shift_1": {
+      "n_train": 159,
+      "n_val": 39,
+      "val_acc": 0.0769,
+      "val_macro_f1": 0.0817
+    },
+    "shift_2": {
+      "n_train": 158,
+      "n_val": 38,
+      "val_acc": 0.1842,
+      "val_macro_f1": 0.188
+    },
+    "shift_3": {
+      "n_train": 157,
+      "n_val": 37,
+      "val_acc": 0.1622,
+      "val_macro_f1": 0.1468
+    }
+  },
+  "split": {
+    "S0": {
+      "val_acc": 0.15,
+      "val_macro_f1": 0.0697,
+      "durasi_s": 36.89,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "S1": {
+      "val_acc": 0.125,
+      "val_macro_f1": 0.0896,
+      "durasi_s": 36.46,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    }
+  },
+  "varian_tl": {
+    "T1_akhir_6ch_unfreeze2": {
+      "val_acc": 0.125,
+      "val_macro_f1": 0.0896,
+      "durasi_s": 36.04,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "T2_sprint1_3ch_acc_frozen": {
+      "val_acc": 0.15,
+      "val_macro_f1": 0.1183,
+      "durasi_s": 2.43,
+      "total_params": 2388872,
+      "trainable_params": 165000
+    },
+    "T3_3ch_gyro_unfreeze2": {
+      "val_acc": 0.225,
+      "val_macro_f1": 0.167,
+      "durasi_s": 39.84,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "T4_6ch_frozen_all": {
+      "val_acc": 0.1,
+      "val_macro_f1": 0.0476,
+      "durasi_s": 33.61,
+      "total_params": 2388872,
+      "trainable_params": 165000
+    },
+    "T5_6ch_from_scratch": {
+      "val_acc": 0.075,
+      "val_macro_f1": 0.0635,
+      "durasi_s": 41.66,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "H1_lr_1e-3": {
+      "val_acc": 0.1,
+      "val_macro_f1": 0.0397,
+      "durasi_s": 45.77,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    },
+    "H2_lr_2e-4_ep35": {
+      "val_acc": 0.075,
+      "val_macro_f1": 0.031,
+      "durasi_s": 62.53,
+      "total_params": 2388872,
+      "trainable_params": 1051080
+    }
+  }
+}
