@@ -88,6 +88,26 @@ def main() -> None:
         cocok = "Ya" if int(yva[idx]) == int(pred_val[idx]) else "Tidak"
         print(f"| P05[{idx:02d}] | {y_asli} | {y_pred} | {cocok} |")
 
+    ponsel_csv = AKAR / "data" / "imu_ponsel_20261208.csv"
+    if ponsel_csv.exists():
+        import csv
+
+        with ponsel_csv.open(newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        arr = np.array(
+            [[float(r[k]) for k in ("ax", "ay", "az", "gx", "gy", "gz")] for r in rows[:1000]],
+            dtype=np.float32,
+        )
+        n_win = len(arr) // 200
+        if n_win > 0:
+            X_p = arr[: n_win * 200].reshape(n_win, 200, 6)
+            X_p = (X_p - X_p.mean(axis=(0, 1), keepdims=True)) / (X_p.std(axis=(0, 1), keepdims=True) + 1e-6)
+            logits_p = _prediksi_sampel_np(artefak, X_p.reshape(n_win, -1))
+            pred_p = logits_p.argmax(axis=1)
+            print(f"\n=== UJI JENDELA IMU PONSEL 100 HZ (TANPA LABEL, {n_win} JENDELA AWAL) ===")
+            for i in range(n_win):
+                print(f"  Jendela[{i}] (t={i*2}..{(i+1)*2}s) -> prediksi sementara: {daftar[int(pred_p[i])]} (belum ada label.csv 8 Des)")
+
 
 if __name__ == "__main__":
     main()

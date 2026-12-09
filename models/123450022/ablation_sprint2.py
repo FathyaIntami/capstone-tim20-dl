@@ -57,17 +57,30 @@ def _muat_semua_jendela_imu() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def ablation_1_modalitas() -> None:
+    import json
+
     print("\n=== ABLATION 1 (UTAMA): BUKTI MODALITAS (I0 vs I1) ===")
     data_dir = AKAR / "data"
     imu_ponsel = sorted(data_dir.rglob("imu-P*.csv"))
-    print(f"I1 (berkas imu-P0x.csv ponsel): ditemukan {len(imu_ponsel)} berkas")
+    print(f"I1 (berkas imu-P0x.csv berlabel per partisipan): ditemukan {len(imu_ponsel)} berkas")
 
-    waktu, _, baris_label = protokol_data._baca_data()
+    ringkasan_path = Path(__file__).resolve().parent / "imu_ponsel_ringkasan.json"
+    if ringkasan_path.exists():
+        rk = json.loads(ringkasan_path.read_text("utf-8"))
+        print(
+            f"I1 (rekaman phyphox ponsel 8 Des): {rk['perangkat']} | {rk['waktu_mulai']} -> {rk['waktu_selesai']} | "
+            f"{rk['laju_acc_hz']} Hz -> {rk['baris_100hz']} baris @ 100 Hz | {rk['detik_aktif_gyro_gt_0_3']}/{rk['detik_total']} dtk aktif | "
+            f"{rk['jendela_200x6_tersedia']} jendela (200x6) | std_acc={rk['std_acc_xyz']}, std_gyr={rk['std_gyr_xyz']} | status={rk['status_label']}"
+        )
+
+    waktu, sinyal, baris_label = protokol_data._baca_data()
     dt = np.diff(waktu)
     laju = 1.0 / np.median(dt[dt > 0])
     with open(data_dir / "imu.csv", newline="", encoding="utf-8-sig") as f:
         kanal_unik = sorted({r["imu"] for r in csv.DictReader(f)})
-    print(f"I0 data/imu.csv: kanal={kanal_unik}, laju_median={laju:.1f} Hz, baris_unik={len(waktu)}")
+    esp_std_acc = [round(float(x), 3) for x in sinyal[:, :3].std(axis=0)]
+    esp_std_gyr = [round(float(x), 3) for x in sinyal[:, 3:].std(axis=0)]
+    print(f"I0 data/imu.csv: kanal={kanal_unik}, laju_median={laju:.1f} Hz, baris_unik={len(waktu)}, std_acc_raw={esp_std_acc}, std_gyr_raw={esp_std_gyr}")
 
     X, _, parts = _muat_semua_jendela_imu()
     for p in ["P01", "P02", "P03", "P04", "P05", "P06"]:

@@ -1,0 +1,27 @@
+{
+  "sumber_zip": "media_1796818281223_1f21bf1f.zip",
+  "berkas_keluaran": "data/imu_ponsel_20261208.csv",
+  "perangkat": "Apple iPhone15,4",
+  "waktu_mulai": "2026-12-08 10:50:58.468 UTC+07:00",
+  "waktu_selesai": "2026-12-08 11:04:02.327 UTC+07:00",
+  "baris_acc": 78160,
+  "baris_gyr": 78160,
+  "laju_acc_hz": 99.71,
+  "laju_gyr_hz": 99.71,
+  "baris_100hz": 78386,
+  "durasi_detik": 783.85,
+  "detik_total": 783,
+  "detik_aktif_gyro_gt_0_3": 748,
+  "jendela_200x6_tersedia": 391,
+  "std_acc_xyz": [
+    2.53,
+    1.857,
+    2.384
+  ],
+  "std_gyr_xyz": [
+    0.672,
+    0.485,
+    0.497
+  ],
+  "status_label": "belum_ada_label_csv_20261208"
+}

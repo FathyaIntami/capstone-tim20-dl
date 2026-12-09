@@ -39,10 +39,10 @@ Semua eksperimen di bawah dijalankan secara reproduksibel lewat `python models/1
 
 | Varian | Berkas | Kanal | Laju median | Cakupan kondisi lolos protokol |
 |---|---|---|---|---|
-| `I0` (Arsip sesi 24 Nov — IMU meja) | `data/imu.csv` | `['k']` (ESP32 stasioner) | 500,0 Hz (424.734 baris unik) | P01: 33/40, P02: 36/40, P03: 19/40, P04: 30/40, P05: 23/40, P06: 30/40 (total 171/240) |
-| `I1` (IMU ponsel peserta) | `imu-P0x.csv` | — | — | **0 berkas ditemukan** di `data/` |
+| `I0` (Arsip sesi 24 Nov — IMU meja) | `data/imu.csv` | `['k']` (ESP32 stasioner, satuan mentah) | 500,0 Hz (424.734 baris unik) | P01: 33/40, P02: 36/40, P03: 19/40, P04: 30/40, P05: 23/40, P06: 30/40 (total 171/240) |
+| `I1` (IMU ponsel `phyphox` 8 Des 10:50–11:04) | `data/imu_ponsel_20261208.csv` (`proses_imu_ponsel.py`) | 6 kanal SI (`ax..az` m/s², `gx..gz` rad/s, `Apple iPhone15,4`) | 99,71 Hz → 100,0 Hz (78.386 baris) | 748/783 dtk aktif, **391** jendela `200×6` siap uji; **belum ada `label.csv` pasangan** (`0` berkas `imu-P0x.csv` berlabel) |
 
-**Kesimpulan:** Tidak ada berkas `imu-P0x.csv` (`I1`) di dalam arsip sesi dan `data/imu.csv` (`I0`) hanya merekam sensor ESP32 stasioner di meja (`imu='k'`), sehingga dataset belum membawa sinyal gerak ponsel peserta.
+**Kesimpulan:** Rekaman `phyphox` 8 Des (`I1`) sudah berhasil disinkronkan ke 100 Hz (`391` jendela `200×6` gerak nyata dengan `std_acc = [2.53, 1.857, 2.384] m/s²`), namun belum memiliki `label.csv` sejajar untuk pelatihan terawasi; sementara arsip `24 Nov` (`I0`) hanya memuat sensor ESP32 stasioner (`imu='k'`).
 
 ### 2. Uji geser label: kondisi `k` vs geser `+1/+2/+3` (`G0` vs `G1`) [RNN BiGRU, `seed=1`]
 
