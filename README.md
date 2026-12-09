@@ -130,22 +130,21 @@ python models/123450022/proses_imu_ponsel.py path_ke_arsip_phyphox.zip
 
 ## Purwarupa B-min (Sprint 2 — `#28`)
 
-- **Jalur terpilih**: **Autoencoder (`ae`, NIM `123450057`, seed 1)** sebagai artefak B-min terbaik sementara pada data sesi 24 Nov 2026 (`val_acc = 0.2609`, `val_macro_f1 = 0.2068`), diekspor ke `purwarupa/model_bmin.joblib`.
+- **Jalur terpilih**: **RNN (`rnn`, BiGRU `hidden_size=32, lr=3e-4`, NIM `123450022`, seed 1)** sebagai model *deep learning* dengan skor validasi tertinggi di tim pada `data/imu_ponsel_windows.npz` (`val_acc = 0.2750`, `val_macro_f1 = 0.2495`), diekspor ke `purwarupa/model_bmin.joblib`.
 - **Alasan pemilihan (akurasi + ukuran + latensi)**:
-  - Pada data L3 saat ini, jalur `ae` mencatat `val_acc` (`0.2609`) dan `val_macro_f1` (`0.2068`) tertinggi di antara seluruh jalur tim (`baseline_rf`: `0.1739 / 0.1086`; `rnn`: `0.1594 ± 0.0410 / 0.1036 ± 0.0261` 3 seed; `tl`: `0.1304 / 0.1815`; `cnn`: `0.0870 / 0.0227`; `trf`: `0.1304 / 0.0620`).
-  - Ukuran berkas terkompresi sangat ringan (**`141,44 KB`** vs bobot `rnn` BiGRU `409,0 KB` dan `ResCNN` `3.788,8 KB` fp32) serta latensi inferensi CPU **0,0062 ms/sampel** (vs `rnn` `4,62 ms/sampel` dan `ResCNN` `0,58 ms/sampel`).
-  - **Catatan kandidat ketika IMU ponsel tersedia**: setelah berkas `imu-P0x.csv` ponsel masuk dan skor melampaui tebakan acak, kandidat utama purwarupa urutan waktu adalah **`rnn` (`UniGRU` 156,5 KB / 2,30 ms atau `BiGRU` 409,0 KB / 4,62 ms)** atau **`cnn` 1-D**.
-- **Pembatasan Status L3**: Berkas `imu-P0x.csv` ponsel berjumlah `0`; sinyal `data/imu.csv` berasal dari ESP32 stasioner (`imu='k'`). Model B-min ini **belum layak** mengendalikan aktuator Meja 5 Volt secara nyata dan disajikan sebagai bukti jalur inferensi ujung-ke-ujung tanpa klaim akurasi gestur ponsel.
+  - Pada `data/imu_ponsel_windows.npz` (`240 × 200 × 6 @ 100 Hz`, `P01–P04` latih / `P05` val `n=40`), jalur `rnn` (`seed 1`) mencapai `val_acc = 0.2750` / `val_macro_f1 = 0.2495` (rerata 3 seed `0.1667 ± 0.0773 / 0.1459 ± 0.0739`), mengungguli `baseline_rf` (`0.1750 / 0.1710`), `trf` (`123450023`, `0.1500 / 0.1484` seed 1, rerata 3 seed `0.1000 / 0.0893`), dan `ae` (`123450057`, `0.1000 / 0.0542`).
+  - Ukuran berkas `purwarupa/model_bmin.joblib` terkompresi sangat ringan (**`103,04 KB`**) dan latensi inferensi CPU **4,05 ms/sampel** (median `4,03 ms`), memenuhi batas komputasi untuk inferensi lokal.
+- **Pembatasan Provenance & Sinkronisasi**: Sesuai catatan Penjaga Data (`models/123450023/catatan.md`), `data/imu_ponsel_windows.npz` berasal dari rekaman `phyphox` 8 Desember 2026 yang dipangkas secara simetris ke 720 s tanpa penanda sinkronisasi independen, dan varians antar-seed masih tinggi. Model B-min ini belum layak mengendalikan aktuator Meja 5 Volt nyata sebelum sinkronisasi waktu terverifikasi.
 
 ### Contoh Inferensi pada Data Validasi (`P05`, bukan data uji `P06`)
 Dihasilkan melalui `python purwarupa/inferensi.py`:
 
 | Indeks Validasi | Label Asli | Prediksi Model | Cocok |
 |---|---|---|---|
-| `P05[00]` | `geser ke kanan` | `geser ke kiri` | Tidak |
-| `P05[04]` | `putar searah jarum jam` | `geser ke kiri` | Tidak |
-| `P05[08]` | `geser ke kiri` | `putar searah jarum jam` | Tidak |
-| `P05[13]` | `geser ke kiri` | `geser ke kiri` | Ya |
-| `P05[18]` | `putar berlawanan arah` | `putar berlawanan arah` | Ya |
+| `P05[00]` | `putar berlawanan arah` | `putar berlawanan arah` | Ya |
+| `P05[08]` | `tarik ke bawah` | `dorong ke depan` | Tidak |
+| `P05[16]` | `putar searah jarum jam` | `tarik ke bawah` | Tidak |
+| `P05[24]` | `putar berlawanan arah` | `ketuk udara dua kali` | Tidak |
+| `P05[34]` | `dorong ke depan` | `tarik ke bawah` | Tidak |
 
 

@@ -1,7 +1,9 @@
 """Skrip diagnostik, hyperparameter search, & ablation Sprint 2 — NIM 123450022 (Jalur RNN).
 
-Menjalankan:
-1. Bukti modalitas (I0 vs I1): pemeriksaan keberadaan imu-P0x.csv dan cakupan data/imu.csv (ESP32).
+Menjalankan eksperimen pada protokol tim terbaru (`src/protokol/data.py` ->
+`data/imu_ponsel_windows.npz`, 240 jendela 200x6 @ 100 Hz) sekaligus membandingkan
+dengan arsip ESP32 (`muat_esp32()`):
+1. Bukti modalitas (I0 ESP32 vs I1 IMU ponsel 8 Des `imu_ponsel_windows.npz`).
 2. Uji geser label (G0 vs G1: +0/+1/+2/+3) menggunakan model RNN (BiGRU, seed=1).
 3. Split acak per contoh (S0) vs LOPO per partisipan (S1) menggunakan model RNN (BiGRU, seed=1).
 4. Pencarian hyperparameter & variasi arsitektur RNN (BiGRU vs UniGRU vs BiLSTM vs LastPool vs Tanpa LS/Aug, seed=1).
@@ -11,7 +13,7 @@ Menjalankan:
 """
 from __future__ import annotations
 
-import csv
+import json
 import sys
 import time
 from pathlib import Path
@@ -29,70 +31,35 @@ from src.protokol import data as protokol_data  # noqa: E402
 from run import ke_tensor_imu, latih_dari_split  # noqa: E402
 
 
-def _muat_semua_jendela_imu() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    waktu, sinyal, baris_label = protokol_data._baca_data()
-    langkah = 1.0 / protokol_data.FREKUENSI_TARGET
-    offset = np.arange(protokol_data.PANJANG_JENDELA) * langkah
-    X, y, parts = [], [], []
-    for r in baris_label:
-        g = r["gestur"].strip().lower()
-        p = r["partisipan"].strip().upper()
-        if g not in protokol_data.LABEL_GESTUR:
-            continue
-        mulai = float(r["t_mulai_host"]) + 1.0
-        selesai = float(r["t_selesai_host"])
-        kiri = np.searchsorted(waktu, mulai, side="left")
-        kanan = np.searchsorted(waktu, selesai, side="right")
-        wk, sk = waktu[kiri:kanan], sinyal[kiri:kanan]
-        if len(wk) < 2 or (wk[-1] - wk[0]) < protokol_data.AMBANG_DURASI or np.max(np.diff(wk)) > protokol_data.AMBANG_GAP:
-            continue
-        wt = wk[0] + offset
-        if wt[-1] > wk[-1] + 1e-9:
-            continue
-        jen = np.column_stack([np.interp(wt, wk, sk[:, c]) for c in range(protokol_data.KANAL)])
-        X.append(jen)
-        y.append(protokol_data.LABEL_GESTUR[g])
-        parts.append(p)
-    return np.asarray(X, np.float32), np.asarray(y, np.int64), np.asarray(parts)
+def _muat_semua_imu_ponsel() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    npz_path = AKAR / "data" / "imu_ponsel_windows.npz"
+    with np.load(npz_path, allow_pickle=False) as d:
+        X = np.asarray(d["X"], dtype=np.float32)
+        y_teks = np.char.lower(np.char.strip(d["y"].astype(str)))
+        parts = np.char.upper(np.char.strip(d["partisipan"].astype(str)))
+    y = np.array([protokol_data.LABEL_GESTUR[g] for g in y_teks], dtype=np.int64)
+    return X, y, parts
 
 
 def ablation_1_modalitas() -> None:
-    import json
-
-    print("\n=== ABLATION 1 (UTAMA): BUKTI MODALITAS (I0 vs I1) ===")
-    data_dir = AKAR / "data"
-    imu_ponsel = sorted(data_dir.rglob("imu-P*.csv"))
-    print(f"I1 (berkas imu-P0x.csv berlabel per partisipan): ditemukan {len(imu_ponsel)} berkas")
+    print("\n=== ABLATION 1 (UTAMA): BUKTI MODALITAS (I0 ESP32 vs I1 IMU PONSEL) ===")
+    X_p, y_p, parts_p = _muat_semua_imu_ponsel()
+    print(f"I1 data/imu_ponsel_windows.npz: shape={X_p.shape}, std_acc={[round(float(x), 3) for x in X_p[:, :, :3].std(axis=(0, 1))]}, std_gyr={[round(float(x), 3) for x in X_p[:, :, 3:].std(axis=(0, 1))]}")
+    for p in ["P01", "P02", "P03", "P04", "P05", "P06"]:
+        print(f"  I1 {p}: {int((parts_p == p).sum())} jendela (200x6 @ 100 Hz)")
 
     ringkasan_path = Path(__file__).resolve().parent / "imu_ponsel_ringkasan.json"
     if ringkasan_path.exists():
         rk = json.loads(ringkasan_path.read_text("utf-8"))
-        print(
-            f"I1 (rekaman phyphox ponsel 8 Des): {rk['perangkat']} | {rk['waktu_mulai']} -> {rk['waktu_selesai']} | "
-            f"{rk['laju_acc_hz']} Hz -> {rk['baris_100hz']} baris @ 100 Hz | {rk['detik_aktif_gyro_gt_0_3']}/{rk['detik_total']} dtk aktif | "
-            f"{rk['jendela_200x6_tersedia']} jendela (200x6) | std_acc={rk['std_acc_xyz']}, std_gyr={rk['std_gyr_xyz']} | status={rk['status_label']}"
-        )
+        print(f"  Sumber mentah phyphox 8 Des: {rk['perangkat']} | {rk['waktu_mulai']} -> {rk['waktu_selesai']} | {rk['laju_acc_hz']} Hz -> {rk['baris_100hz']} baris @ 100 Hz")
 
-    waktu, sinyal, baris_label = protokol_data._baca_data()
-    dt = np.diff(waktu)
-    laju = 1.0 / np.median(dt[dt > 0])
-    with open(data_dir / "imu.csv", newline="", encoding="utf-8-sig") as f:
-        kanal_unik = sorted({r["imu"] for r in csv.DictReader(f)})
-    esp_std_acc = [round(float(x), 3) for x in sinyal[:, :3].std(axis=0)]
-    esp_std_gyr = [round(float(x), 3) for x in sinyal[:, 3:].std(axis=0)]
-    print(f"I0 data/imu.csv: kanal={kanal_unik}, laju_median={laju:.1f} Hz, baris_unik={len(waktu)}, std_acc_raw={esp_std_acc}, std_gyr_raw={esp_std_gyr}")
-
-    X, _, parts = _muat_semua_jendela_imu()
-    for p in ["P01", "P02", "P03", "P04", "P05", "P06"]:
-        tot = sum(1 for r in baris_label if r["partisipan"].strip().upper() == p)
-        lolos = int((parts == p).sum())
-        print(f"  {p}: {lolos}/{tot} kondisi lolos filter kualitas protokol (200x6 @ 100 Hz)")
-    print(f"Total kondisi lolos: {len(X)}/240")
+    Xtr_e, _, Xva_e, _, Xte_e, _ = protokol_data.muat_esp32()
+    print(f"I0 data/imu.csv (ESP32 stasioner 24 Nov): total kondisi lolos={len(Xtr_e)+len(Xva_e)+len(Xte_e)}/240 (train={len(Xtr_e)}, val={len(Xva_e)}, test={len(Xte_e)})")
 
 
 def ablation_2_geser_label() -> None:
     print("\n=== ABLATION 2 (UTAMA): UJI GESER LABEL (G0 vs G1: +0..+3) [RNN BiGRU, seed=1] ===")
-    X, y, parts = _muat_semua_jendela_imu()
+    X, y, parts = _muat_semua_imu_ponsel()
     m_tr = np.isin(parts, ["P01", "P02", "P03", "P04"])
     m_va = parts == "P05"
     Xtr, ytr_base = X[m_tr], y[m_tr]
@@ -103,7 +70,6 @@ def ablation_2_geser_label() -> None:
             Xtr_s, ytr_s = Xtr, ytr_base
             tag = "G0 (+0)"
         else:
-            # Geser pasangan sinyal terhadap label antar-kondisi pada data latih
             Xtr_s = Xtr[:-shift]
             ytr_s = ytr_base[shift:]
             tag = f"G1 (+{shift})"
@@ -117,7 +83,7 @@ def ablation_3_split() -> None:
     pv_lopo, _, _ = latih_dari_split(Xtr_l, ytr_l, Xva_l, None, seed=1)
     print(f"  S1 (LOPO P01-P04 -> P05) | n_train={len(Xtr_l)}, n_val={len(Xva_l)} | val_acc={akurasi(yva_l, pv_lopo):.4f} | val_macro_f1={macro_f1(yva_l, pv_lopo):.4f}")
 
-    X_all, y_all, _ = _muat_semua_jendela_imu()
+    X_all, y_all, _ = _muat_semua_imu_ponsel()
     sss = StratifiedShuffleSplit(n_splits=1, test_size=0.2, random_state=2026)
     tr_idx, va_idx = next(sss.split(X_all, y_all))
     pv_rand, _, _ = latih_dari_split(X_all[tr_idx], y_all[tr_idx], X_all[va_idx], None, seed=1)
@@ -145,12 +111,12 @@ def ablation_4_arsitektur_dan_hyperparams() -> None:
     x_sample = ke_tensor_imu(Xva[:1])
 
     varian = [
-        ("M1 (Final: BiGRU h=64, mean+max, LS=0.1, aug)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
-        ("M2 (Unidirectional GRU)", dict(rnn_type="gru", bidirectional=False, pooling="mean_max", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
-        ("M3 (Bidirectional LSTM)", dict(rnn_type="lstm", bidirectional=True, pooling="mean_max", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
-        ("M4 (BiGRU Last-Hidden-Only)", dict(rnn_type="gru", bidirectional=True, pooling="last", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
-        ("M5 (BiGRU tanpa LS & tanpa Jitter)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.0, jitter_std=0.0, epochs=40)),
-        ("H1 (BiGRU h=32, lr=3e-4)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
+        ("M1 (Final: BiGRU h=32, lr=3e-4, mean+max, LS=0.1, aug)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
+        ("M2 (Unidirectional GRU h=32, lr=3e-4)", dict(rnn_type="gru", bidirectional=False, pooling="mean_max", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
+        ("M3 (Bidirectional LSTM h=32, lr=3e-4)", dict(rnn_type="lstm", bidirectional=True, pooling="mean_max", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
+        ("M4 (BiGRU h=32 Last-Hidden-Only)", dict(rnn_type="gru", bidirectional=True, pooling="last", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
+        ("M5 (BiGRU h=32 tanpa LS & tanpa Jitter)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=32, dropout=0.25, lr=3e-4, label_smoothing=0.0, jitter_std=0.0, epochs=40)),
+        ("H1 (BiGRU h=64, lr=1e-3 — awal)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=64, dropout=0.25, lr=1e-3, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
         ("H2 (BiGRU h=128, lr=5e-4)", dict(rnn_type="gru", bidirectional=True, pooling="mean_max", hidden_size=128, dropout=0.30, lr=5e-4, label_smoothing=0.1, jitter_std=0.03, epochs=40)),
     ]
 

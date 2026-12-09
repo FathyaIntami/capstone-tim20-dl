@@ -1,15 +1,16 @@
 """Ekspor artefak inferensi Purwarupa B-min (#28) ke format joblib.
 
-Memilih model terbaik tim pada data Sprint 1 apa adanya (AE 123450057,
-val_acc=0.2609, val_macro_f1=0.2068) dengan menyertakan catatan pembatasan
-Status L3 dan perbandingan kandidat jalur RNN (123450022) & baseline_rf.
+Memilih jalur RNN (123450022, BiGRU h=32 lr=3e-4, seed=1) sebagai model DL dengan
+skor validasi tertinggi di tim pada `data/imu_ponsel_windows.npz` (val_acc=0.2750,
+val_macro_f1=0.2495) serta bobot ringan (~108.5 KB fp32), disertai catatan
+keterbatasan provenance & sinkronisasi data 8 Desember 2026.
 
     python purwarupa/ekspor_bmin.py
 """
 from __future__ import annotations
 
+import importlib.util
 import sys
-import time
 from pathlib import Path
 
 import joblib
@@ -24,33 +25,38 @@ from src.protokol import data as protokol_data
 
 
 def main() -> None:
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location(
-        "ae_mod", AKAR / "models" / "123450057" / "run.py"
+        "rnn_mod", AKAR / "models" / "123450022" / "run.py"
     )
-    ae_mod = importlib.util.module_from_spec(spec)
+    rnn_mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
-    spec.loader.exec_module(ae_mod)
+    spec.loader.exec_module(rnn_mod)
 
     Xtr, ytr, Xva, yva, _, _ = protokol_data.muat()
-    model_ae, model_penaksir, pred_val = ae_mod.latih_dan_prediksi(seed=1)
+    pred_val, _, model = rnn_mod.latih_dari_split(
+        Xtr, ytr, Xva, None, seed=1, final=False
+    )
 
     acc = akurasi(yva, pred_val)
     f1 = macro_f1(yva, pred_val)
 
     artefak = {
-        "jalur": "ae",
-        "sumber_nim": "123450057",
+        "jalur": "rnn",
+        "sumber_nim": "123450022",
         "seed": 1,
-        "status_data": "L3 (ESP32 stasioner sesi 24 Nov 2026; belum ada imu-P0x.csv)",
+        "sumber_data": "data/imu_ponsel_windows.npz (8 Des 2026, 240x200x6 @ 100 Hz)",
+        "catatan_batas": (
+            "Pemangkasan simetris 720 s tanpa penanda sinkronisasi independen; "
+            "performa rerata 3 seed masih mendekati acak sehingga belum layak "
+            "untuk kendali aktuator Meja 5 Volt nyata."
+        ),
         "daftar_gestur": list(protokol_data.DAFTAR_GESTUR),
-        "jumlah_fitur": int(Xtr.shape[1] * Xtr.shape[2]),
-        "jumlah_kelas": int(len(np.unique(ytr))),
+        "hyperparams": dict(rnn_mod.HYPERPARAMS),
+        "in_channels": int(Xtr.shape[2]),
+        "num_classes": max(rnn_mod.JUMLAH_KELAS_TARGET, int(np.max(ytr)) + 1),
         "val_acc": float(acc),
         "val_macro_f1": float(f1),
-        "encoder_state": {k: v.cpu().numpy() for k, v in model_ae.encoder.state_dict().items()},
-        "penaksir_state": {k: v.cpu().numpy() for k, v in model_penaksir.state_dict().items()},
+        "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
     }
 
     out_path = AKAR / "purwarupa" / "model_bmin.joblib"
