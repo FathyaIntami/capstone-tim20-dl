@@ -1,7 +1,7 @@
 {
   "metrik": {
-    "val_acc": 0.173913,
-    "val_macro_f1": 0.068323
+    "val_acc": 0.086957,
+    "val_macro_f1": 0.022727
   },
   "seed": 1,
   "data_hash": "b3866322255e51c44021e9ef74d84b2f",
@@ -9,5 +9,5 @@
   "model": "cnn",
   "n_val": 23,
   "n_test": 0,
-  "durasi_detik": 10.2
+  "durasi_detik": 17.3
 }
