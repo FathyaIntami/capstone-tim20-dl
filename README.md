@@ -118,5 +118,31 @@ python models/123450022/run.py --seed 1
 # 3. Jalankan seluruh baseline + 5 model tim dan rakit reports/hasil_komparasi.md
 python run_all.py --seeds 1          # verifikasi Sprint 1 (1 seed)
 python run_all.py --seeds 1 2 3      # evaluasi akhir (3 seed)
+
+# 4. Jalankan inferensi & diagnostik Purwarupa B-min (#28)
+python purwarupa/inferensi.py
 ```
+
+---
+
+## Purwarupa B-min (Sprint 2 — `#28`)
+
+- **Jalur terpilih**: **Autoencoder (`ae`, NIM `123450057`, seed 1)** sebagai artefak B-min terbaik sementara pada data sesi 24 Nov 2026 (`val_acc = 0.2609`, `val_macro_f1 = 0.2068`), diekspor ke `purwarupa/model_bmin.joblib`.
+- **Alasan pemilihan (akurasi + ukuran + latensi)**:
+  - Pada data L3 saat ini, jalur `ae` mencatat `val_acc` (`0.2609`) dan `val_macro_f1` (`0.2068`) tertinggi di antara seluruh jalur tim (`baseline_rf`: `0.1739 / 0.1086`; `rnn`: `0.1594 ± 0.0410 / 0.1036 ± 0.0261` 3 seed; `tl`: `0.1304 / 0.1815`; `cnn`: `0.0870 / 0.0227`; `trf`: `0.1304 / 0.0620`).
+  - Ukuran berkas terkompresi sangat ringan (**`141,44 KB`** vs bobot `rnn` BiGRU `409,0 KB` dan `ResCNN` `3.788,8 KB` fp32) serta latensi inferensi CPU **0,0062 ms/sampel** (vs `rnn` `4,62 ms/sampel` dan `ResCNN` `0,58 ms/sampel`).
+  - **Catatan kandidat ketika IMU ponsel tersedia**: setelah berkas `imu-P0x.csv` ponsel masuk dan skor melampaui tebakan acak, kandidat utama purwarupa urutan waktu adalah **`rnn` (`UniGRU` 156,5 KB / 2,30 ms atau `BiGRU` 409,0 KB / 4,62 ms)** atau **`cnn` 1-D**.
+- **Pembatasan Status L3**: Berkas `imu-P0x.csv` ponsel berjumlah `0`; sinyal `data/imu.csv` berasal dari ESP32 stasioner (`imu='k'`). Model B-min ini **belum layak** mengendalikan aktuator Meja 5 Volt secara nyata dan disajikan sebagai bukti jalur inferensi ujung-ke-ujung tanpa klaim akurasi gestur ponsel.
+
+### Contoh Inferensi pada Data Validasi (`P05`, bukan data uji `P06`)
+Dihasilkan melalui `python purwarupa/inferensi.py`:
+
+| Indeks Validasi | Label Asli | Prediksi Model | Cocok |
+|---|---|---|---|
+| `P05[00]` | `geser ke kanan` | `geser ke kiri` | Tidak |
+| `P05[04]` | `putar searah jarum jam` | `geser ke kiri` | Tidak |
+| `P05[08]` | `geser ke kiri` | `putar searah jarum jam` | Tidak |
+| `P05[13]` | `geser ke kiri` | `geser ke kiri` | Ya |
+| `P05[18]` | `putar berlawanan arah` | `putar berlawanan arah` | Ya |
+
 
