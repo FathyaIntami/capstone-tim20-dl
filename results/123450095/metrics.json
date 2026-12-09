@@ -1,13 +1,13 @@
 {
   "metrik": {
-    "val_acc": 0.130435,
-    "val_macro_f1": 0.181548
+    "val_acc": 0.125,
+    "val_macro_f1": 0.088393
   },
   "seed": 1,
   "data_hash": "b3866322255e51c44021e9ef74d84b2f",
   "perangkat": "cpu laptop",
   "model": "tl",
-  "n_val": 23,
+  "n_val": 40,
   "n_test": 0,
-  "durasi_detik": 8.0
+  "durasi_detik": 39.0
 }
