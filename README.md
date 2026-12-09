@@ -6,10 +6,10 @@ Repositori resmi **Tim 20 (Neuron)** — Program Studi Sains Data, Institut Tekn
 
 ## Ikhtisar Kasus & Pertanyaan Penelitian
 
-Proyek ini membangun dan membandingkan lima keluarga arsitektur *Deep Learning* beserta dua pembanding non-*Deep Learning* untuk mengklasifikasikan **8 kelas gestur dinamis pergelangan tangan** menggunakan sinyal sensor *Inertial Measurement Unit* (IMU: akselerometer dan giroskop 3-sumbu pada frekuensi cuplik 100 Hz) yang direkam melalui ponsel.
+Proyek ini membangun dan membandingkan lima keluarga arsitektur *Deep Learning* beserta dua pembanding non-Deep Learning untuk mengklasifikasikan 8 kelas gestur dinamis pergelangan tangan menggunakan sinyal sensor *Inertial Measurement Unit* (IMU: akselerometer dan giroskop 3-sumbu pada frekuensi cuplik 100 Hz) yang direkam melalui ponsel.
 
 **Pertanyaan Penelitian:**
-1. Seberapa baik lima keluarga model *Deep Learning* (`CNN`, `Transfer Learning`, `RNN/BiGRU`, `Transformer Encoder`, dan `Autoencoder`) menggeneralisasi pengenalan 8 kelas gestur dinamis terhadap **partisipan baru yang belum pernah dilihat saat pelatihan** (*Leave-One-Participant-Out* / LOPO)?
+1. Seberapa baik lima keluarga model *Deep Learning* (`CNN`, `Transfer Learning`, `RNN/BiGRU`, `Transformer Encoder`, dan `Autoencoder`) menggeneralisasi pengenalan 8 kelas gestur dinamis terhadap partisipan baru yang belum pernah dilihat saat pelatihan (*Leave-One-Participant-Out* / LOPO)?
 2. Bagaimana perbandingan performa akurasi, *macro-F1*, ukuran berkas model, dan latensi inferensi antar-keluarga model ketika dievaluasi secara seragam dalam tiga *random seed* (`seed 1, 2, 3`) serta dibandingkan terhadap pembanding non-DL (*Majority/Logistic Baseline* dan *Random Forest + Fitur FFT*)?
 
 ---
@@ -22,7 +22,7 @@ Proyek ini membangun dan membandingkan lima keluarga arsitektur *Deep Learning* 
   - **Data Latih (`train`):** Partisipan `P01 – P04` (`160` sampel)
   - **Data Validasi (`val`):** Partisipan `P05` (`40` sampel) — digunakan untuk pemilihan arsitektur, penyetelan *hyperparameter*, dan studi ablasi.
   - **Data Uji (`test`):** Partisipan `P06` (`40` sampel) — dikunci hingga evaluasi akhir.
-- **Metrik Evaluasi:** Akurasi (*Accuracy*) dan *Macro-F1* yang dilaporkan sebagai **rerata ± simpangan baku dari 3 seed** (`seed 1, 2, 3`).
+- **Metrik Evaluasi:** Akurasi (*Accuracy*) dan *Macro-F1* yang dilaporkan sebagai rerata ± simpangan baku dari 3 seed (`seed 1, 2, 3`).
 
 ---
 
@@ -48,7 +48,7 @@ Hasil evaluasi seragam seluruh model pada protokol LOPO (`reports/hasil_komparas
 |---|---|---|---|---|
 | `baseline` | Starter | Non-DL (Baseline) | `0.1250 ± 0.0000` | `0.0278 ± 0.0000` |
 | `baseline_rf` | Tim 20 | Non-DL (Random Forest + FFT) | `0.1750 ± 0.0000` | `0.1710 ± 0.0000` |
-| `rnn` (`BiGRU`) | `123450022` (Vany) | Deep Learning | **`0.1667 ± 0.0773`** *(maks `0.2750`)* | **`0.1459 ± 0.0739`** *(maks `0.2495`)* |
+| `rnn` (`BiGRU`) | `123450022` (Vany) | Deep Learning | `0.1667 ± 0.0773` *(maks `0.2750`)* | `0.1459 ± 0.0739` *(maks `0.2495`)* |
 | `trf` (`Transformer`) | `123450023` (Dharu) | Deep Learning | `0.1000 ± 0.0354` *(maks `0.1500`)* | `0.0893 ± 0.0422` *(maks `0.1484`)* |
 | `ae` (`Autoencoder`) | `123450057` (Sarah) | Deep Learning | `0.1000 ± 0.0000` | `0.0542 ± 0.0000` |
 | `cnn` (`1D CNN`) | `123450060` (Ridho) | Deep Learning | `0.1250 ± 0.0000` | `0.0278 ± 0.0000` |
@@ -61,7 +61,7 @@ Hasil evaluasi seragam seluruh model pada protokol LOPO (`reports/hasil_komparas
 - **Jalur Terpilih:** **RNN (`rnn`, BiGRU `hidden_size=32, lr=3e-4`, NIM `123450022`, seed 1)** diekspor ke `purwarupa/model_bmin.joblib`.
 - **Pertimbangan Akurasi, Ukuran, & Latensi:**
   - Mencapai skor validasi tertinggi di antara seluruh model *Deep Learning* tim pada `data/imu_ponsel_windows.npz` (`val_acc = 0.2750`, `val_macro_f1 = 0.2495` pada seed 1).
-  - Ukuran berkas terkompresi sangat ringan (**`103,04 KB`**) dengan latensi inferensi CPU **4,05 ms/sampel** (median `4,03 ms`), memenuhi anggaran inferensi lokal secara real-time.
+  - Ukuran berkas terkompresi sangat ringan (`103,04 KB`) dengan latensi inferensi CPU 4,05 ms/sampel (median `4,03 ms`), memenuhi anggaran inferensi lokal secara real-time.
 
 ### Contoh Keluaran Inferensi Validasi (`P05`, bukan data uji `P06`)
 Dihasilkan melalui `python purwarupa/inferensi.py`:
@@ -110,7 +110,7 @@ Dihasilkan melalui `python purwarupa/inferensi.py`:
 
 4. **Jalankan Seluruh Baseline + 5 Jalur Model (3 Seed) & Bangkitkan Tabel Komparasi:**
    `python run_all.py --seeds 1 2 3`
-   *(Waktu eksekusi terukur pada klon bersih: **608,5 detik** pada CPU Laptop Windows 11, Python 3.11).*
+   *(Waktu eksekusi terukur pada klon bersih: 608,5 detik pada CPU Laptop Windows 11, Python 3.11).*
 
 5. **Jalankan Inferensi & Diagnostik Purwarupa B-min:**
    `python purwarupa/inferensi.py`
